@@ -1,11 +1,11 @@
+import logging
 import sys
 import os
 import zipfile
 from datetime import datetime
-from PyQt5.QtWidgets import (
-    QApplication, QWidget, QLabel, QLineEdit, QPushButton,
-    QGridLayout, QFileDialog, QMessageBox, QProgressBar
-)
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 
 class Zipper:
@@ -76,3 +76,58 @@ class Zipper:
                 self.finished.emit(self.extract_to)
             except Exception as e:
                 self.error.emit(str(e))
+
+def read_config_from_zip(zip_path):
+    spells = []
+    perks = []
+    if not os.path.exists(zip_path):
+        print(f"File not found: {zip_path}")
+        return None
+    try:
+        with zipfile.ZipFile(zip_path, 'r') as file:
+            print(f"Unzipping '{zip_path}'")
+            if 'player.xml' in file.namelist():
+                with file.open('player.xml') as xml_file:
+                    tree = ET.parse(xml_file)
+                    root = tree.getroot()
+
+                    if root.attrib.get('name') == "DEBUG_NAME:player":
+                        for entity in root.findall('Entity'):
+                            # print(f"entity name: {entity.attrib.get('name')}")
+                            # print(f"entity tags: {entity.attrib.get('tags')}")
+                            if 'inventory_full' in entity.attrib.get('name'):
+                                for item in entity.findall('Entity'):
+                                    # print(f"     item name: {item.attrib.get('name')}")
+                                    # print(f"     item tags: {item.attrib.get('tags')}")
+                                    if 'card_action' in item.attrib.get('tags'):
+                                        spell = {}
+                                        for item_action_component in item.findall("ItemActionComponent"):
+                                            if 'action_id' in item_action_component.attrib:
+                                                spell["id"] = item_action_component.attrib.get('action_id')
+                                                break
+                                        for sprite_component in item.findall("SpriteComponent"):
+                                            if 'image_file' in sprite_component.attrib:
+                                                spell["sprite"] = Path(sprite_component.attrib.get("image_file"))
+                                                break
+                                        # print(f"Spell found. ID: {spell['id']}, sprite: {spell['sprite']}")
+                                        spells.append(spell)
+                    else:
+                        print("Player entity not found in the player.xml file")
+                        return None
+            else:
+                print("⚠️ player.xml not found in the zip file.")
+                return None
+    except zipfile.BadZipFile:
+        print("❌ The file is not a valid ZIP archive.")
+        return None
+    except ET.ParseError:
+        print("❌ Failed to parse player.xml.")
+        return None
+    except Exception as e:
+        print(f"Something went wrong: {e}")
+    result = {
+            "spells": spells,
+            "perks": perks
+        }
+    # print(result)
+    return result

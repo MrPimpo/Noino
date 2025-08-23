@@ -5,3 +5,5 @@
 /dist
 logs.log
 noino.spec
+.idea/workspace.xml
+config.json

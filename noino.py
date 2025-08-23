@@ -2,12 +2,12 @@ import ctypes.wintypes
 import json
 import sys
 import os
+import logging
 from os.path import isdir
 from pathlib import Path
+from zipper import Zipper, read_config_from_zip
 
-from zipper import Zipper
-
-from PyQt5.QtGui import QDesktopServices
+from PyQt5.QtGui import QDesktopServices, QPixmap
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QLabel, QLineEdit, QPushButton, QListWidget,
     QVBoxLayout, QHBoxLayout, QGridLayout, QMessageBox, QProgressBar, QStyle
@@ -25,13 +25,43 @@ def browse_directory(path):
 def get_config():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
 
-import logging
 
 logging.basicConfig(
     filename='logs.log',
+    filemode='w',
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s'
 )
+
+
+def fill_grid_layout(layout, columns, data):
+    row = 0
+    col = 0
+    for item in data:
+        sprite = QPixmap(item['sprite'])
+        label = QLabel()
+        label.setToolTip(item['id'])
+        label.setPixmap(sprite)
+        label.setScaledContents(True)
+        label.setFixedSize(24, 24)
+
+        label.setStyleSheet("background-color: black;")
+
+        layout.addWidget(label, row, col)
+
+        col += 1
+        if col >= columns:
+            col = 0
+            row += 1
+
+
+def clear_grid_layout(layout):
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget()
+        if widget is not None:
+            widget.setParent(None)
+
 
 class Noino(QWidget):
     def __init__(self):
@@ -40,6 +70,9 @@ class Noino(QWidget):
         self.setWindowTitle("No i... no")
         self.resize(600, 400)
         self.selected_zip = ''
+        self.local_low_path = 'none'
+        self.inventory = []
+        self.perks = []
 
         # Main layout
         main_layout = QVBoxLayout()
@@ -82,8 +115,37 @@ class Noino(QWidget):
         main_layout.addLayout(label_layout)
         self.refresh_button.setFixedSize(30, 24)
 
+        lists_layout = QHBoxLayout()
         self.zip_list = QListWidget()
-        main_layout.addWidget(self.zip_list)
+        self.zip_list.setFixedWidth(170)
+        lists_layout.addWidget(self.zip_list, alignment=Qt.AlignLeft)
+
+        # List of spells in inventory
+        inventory_column_wrapper = QWidget()
+        inventory_column_wrapper.setFixedWidth(160)
+        inventory_column = QVBoxLayout()
+        label_inv_spells = QLabel("Inventory:")
+        label_inv_spells.setFixedSize(120,20)
+        inventory_column.addWidget(label_inv_spells, alignment=Qt.AlignTop)
+        inventory_layout_wrapper = QWidget()
+        self.inventory_layout = QGridLayout()
+        inventory_layout_wrapper.setLayout(self.inventory_layout)
+        inventory_column.addWidget(inventory_layout_wrapper, alignment=Qt.AlignTop)
+        inventory_column_wrapper.setLayout(inventory_column)
+        lists_layout.addWidget(inventory_column_wrapper, alignment=Qt.AlignLeft)
+
+        # List of spells in quick inventory
+        quick_inventory_wrapper = QWidget()
+        quick_inventory_column = QGridLayout()
+        label_q_inv_spells = QLabel("Quick inventory:")
+        label_q_inv_spells.setFixedSize(120,20)
+        quick_inventory_column.addWidget(label_q_inv_spells,0,0)
+        self.quick_inventory_layout = QGridLayout()
+        quick_inventory_column.addLayout(self.quick_inventory_layout,1,0)
+        quick_inventory_wrapper.setLayout(quick_inventory_column)
+        lists_layout.addWidget(quick_inventory_wrapper, alignment=Qt.AlignLeft)
+
+        main_layout.addLayout(lists_layout)
 
         # Progress bar
         self.progress_bar = QProgressBar()
@@ -131,10 +193,28 @@ class Noino(QWidget):
         target_path = self.target_input.text()
         if os.path.isdir(target_path):
             zip_files = [f for f in os.listdir(target_path) if f.lower().endswith('.zip')]
-            self.zip_list.addItems(sorted(zip_files))
+            self.zip_list.addItems(sorted(zip_files, reverse=True))
+
+    def refresh_zip_info(self):
+        zip_path = os.path.join(self.target_input.text(), self.selected_zip)
+        print(zip_path)
+        data = read_config_from_zip(zip_path)
+        # print(data)
+        self.inventory.clear()
+        self.perks.clear()
+        clear_grid_layout(self.inventory_layout)
+
+        for spell in data['spells']:
+            spell['sprite'] = os.path.join(self.local_low_path, spell['sprite'])
+            self.inventory.append(spell)
+
+        fill_grid_layout(self.inventory_layout,5, self.inventory)
+
 
     def on_zip_selected(self, item):
         self.selected_zip = item.text()
+        logging.info(f"'{item.text()}' file selected")
+        self.refresh_zip_info()
 
     def backup(self):
         source = self.source_input.text()
@@ -206,18 +286,20 @@ class Noino(QWidget):
     def task_failed(self, message):
         self.enable_ui()
         self.progress_bar.setValue(0)
+        logging.ERROR(f"Error! {message}")
         QMessageBox.critical(self, "Error", message)
 
     def disable_ui(self):
+        logging.info("UI disabled")
         pass
         # for n in self.layout:
         #     n.setEnabled(False)
 
     def enable_ui(self):
+        logging.info("UI enabled")
         pass
         # for n in self.layout:
         #     n.setEnabled(False)
-
 
     def save_paths(self):
         skipped = 0
@@ -229,13 +311,17 @@ class Noino(QWidget):
             logging.info("Source path empty. Saving to config skipped")
         if self.target_input.text() != '':
             data['target_path'] = self.target_input.text()
-
         else:
             skipped += 1
             logging.info("Target path empty. Saving to config skipped")
+        if self.local_low_path != '' and self.local_low_path != 'none':
+            data['local_low'] = self.local_low_path
+        else:
+            skipped += 1
+            logging.info("LocalLow path empty. Saving to config skipped")
         logging.info("Saving...")
 
-        if skipped < 2:
+        if skipped < 3:
             config_path = get_config()
             with open(config_path, 'w', encoding='utf-8') as f:
                 json.dump(data, f, indent=4)
@@ -277,6 +363,13 @@ class Noino(QWidget):
         else:
             logging.warning(f"Source path: '{source}' is not a valid path")
 
+    def try_set_local_low_path(self):
+        self.local_low_path = os.path.join(os.getenv('USERPROFILE'), 'AppData', 'LocalLow', 'Nolla_Games_Noita')
+        if isdir(self.local_low_path):
+            logging.info(f"LocalLow path set as: '{self.local_low_path}'")
+        else:
+            logging.warning(f"LocalLow path: '{self.local_low_path}' is not a valid path")
+
     def load_paths(self):
         config_path = get_config()
         if os.path.exists(config_path):
@@ -289,17 +382,25 @@ class Noino(QWidget):
                 else:
                     logging.info(f"Source loaded as {source}")
                     self.source_input.setText(source)
-                target = data.get('source_path', '')
+                target = data.get('target_path', '')
                 if target == '':
                     logging.info("Target path not found in config. Trying to fill the path automatically...")
                     self.fill_target_path()
                 else:
                     logging.info(f"Target loaded as {target}")
-                    self.target_input.setText(data.get('target_path', ''))
+                    self.target_input.setText(target)
+                local_low = data.get('local_low', '')
+                if local_low == '':
+                    logging.info("LocalLow path not found in config. Trying to fill the path automatically...")
+                    self.try_set_local_low_path()
+                else:
+                    logging.info(f"LocalLow loaded as {local_low}")
+                    self.local_low_path = local_low
         else:
             logging.info("No config found. Trying to fill the paths automatically...")
             self.fill_source_path()
             self.fill_target_path()
+            self.try_set_local_low_path()
 
     def closeEvent(self, event):
 
