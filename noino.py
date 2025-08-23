@@ -1,5 +1,10 @@
+import ctypes.wintypes
+import json
 import sys
 import os
+from os.path import isdir
+from pathlib import Path
+
 from zipper import Zipper
 
 from PyQt5.QtGui import QDesktopServices
@@ -17,9 +22,21 @@ def browse_directory(path):
         QMessageBox.warning(None, "Invalid Path", "The path does not exist or is not a folder.")
 
 
+def get_config():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config.json')
+
+import logging
+
+logging.basicConfig(
+    filename='logs.log',
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
+
 class Noino(QWidget):
     def __init__(self):
         super().__init__()
+        logging.info("Initializing")
         self.setWindowTitle("No i... no")
         self.resize(600, 400)
         self.selected_zip = ''
@@ -32,7 +49,7 @@ class Noino(QWidget):
 
         # Source Path Row
         self.source_label = QLabel("Source Path:")
-        self.source_input = QLineEdit(r"C:\Users\dawid\AppData\LocalLow\Nolla_Games_Noita\save00")
+        self.source_input = QLineEdit()
         self.source_browse = QPushButton("📂")
         self.source_browse.setFixedWidth(30)
         self.source_browse.clicked.connect(self.browse_source)
@@ -43,7 +60,7 @@ class Noino(QWidget):
 
         # Target Path Row
         self.target_label = QLabel("Library (Target) Path:")
-        self.target_input = QLineEdit(r"F:\Docs\SavedGames\Noita")
+        self.target_input = QLineEdit()
         self.target_browse = QPushButton("📂")
         self.target_browse.setFixedWidth(30)
         self.target_browse.clicked.connect(self.browse_target)
@@ -98,6 +115,8 @@ class Noino(QWidget):
         self.refresh_button.clicked.connect(self.refresh_zip_list)
         self.layout = main_layout
 
+        self.load_paths()
+
     def browse_source(self):
         path = self.source_input.text()
         browse_directory(path)
@@ -118,7 +137,6 @@ class Noino(QWidget):
         self.selected_zip = item.text()
 
     def backup(self):
-        print("dupa")
         source = self.source_input.text()
         target = self.target_input.text()
 
@@ -191,14 +209,114 @@ class Noino(QWidget):
         QMessageBox.critical(self, "Error", message)
 
     def disable_ui(self):
-        print("UI disabled.")
+        pass
         # for n in self.layout:
         #     n.setEnabled(False)
 
     def enable_ui(self):
-        print("UI enabled.")
+        pass
         # for n in self.layout:
         #     n.setEnabled(False)
+
+
+    def save_paths(self):
+        skipped = 0
+        data = {}
+        if self.source_input.text() != '':
+            data['source_path'] = self.source_input.text()
+        else:
+            skipped += 1
+            logging.info("Source path empty. Saving to config skipped")
+        if self.target_input.text() != '':
+            data['target_path'] = self.target_input.text()
+
+        else:
+            skipped += 1
+            logging.info("Target path empty. Saving to config skipped")
+        logging.info("Saving...")
+
+        if skipped < 2:
+            config_path = get_config()
+            with open(config_path, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=4)
+                logging.info(f'Config saved at: "{config_path}"')
+
+    def fill_target_path(self):
+        # -------------------- Documents\SavedGames\Noita as target --------------------- #
+        def get_windows_folder(folder_id):
+            # KNOWNFOLDERID for Documents
+            from uuid import UUID
+            SHGetKnownFolderPath = ctypes.windll.shell32.SHGetKnownFolderPath
+            SHGetKnownFolderPath.argtypes = [ctypes.POINTER(ctypes.c_byte), ctypes.c_uint32, ctypes.c_void_p,
+                                             ctypes.POINTER(ctypes.c_wchar_p)]
+
+            folder_id = UUID(folder_id)
+            fid = (ctypes.c_byte * 16)(*folder_id.bytes_le)
+            path_ptr = ctypes.c_wchar_p()
+            if SHGetKnownFolderPath(fid, 0, None, ctypes.byref(path_ptr)) == 0:
+                return path_ptr.value
+            return None
+
+        # FOLDERID_Documents (GUID)
+        documents = Path(get_windows_folder('FDD39AD0-238F-46AF-ADB4-6C85480369C7'))
+        target_path = documents / "SavedGames" / "Noita"
+        target = str(target_path)
+        # target = Path.home() / "Documents" / "SavedGames" / "Noita"
+        if isdir(target):
+            self.target_input.setText(target)
+            logging.info(f"Target path set as: '{target}'")
+        else:
+            logging.warning(f"Target path: '{target}' is not a valid path")
+
+    def fill_source_path(self):
+        # ------------- AppData\LocalLow\Nolla_Games_Noita\save00 as source ------------- #
+        source = os.path.join(os.getenv('USERPROFILE'), 'AppData', 'LocalLow', 'Nolla_Games_Noita', "save00")
+        if isdir(source):
+            self.source_input.setText(source)
+            logging.info(f"Source path set as: '{source}'")
+        else:
+            logging.warning(f"Source path: '{source}' is not a valid path")
+
+    def load_paths(self):
+        config_path = get_config()
+        if os.path.exists(config_path):
+            with open(config_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                source = data.get('source_path', '')
+                if source == '':
+                    logging.info("Source path not found in config. Trying to fill the path automatically...")
+                    self.fill_source_path()
+                else:
+                    logging.info(f"Source loaded as {source}")
+                    self.source_input.setText(source)
+                target = data.get('source_path', '')
+                if target == '':
+                    logging.info("Target path not found in config. Trying to fill the path automatically...")
+                    self.fill_target_path()
+                else:
+                    logging.info(f"Target loaded as {target}")
+                    self.target_input.setText(data.get('target_path', ''))
+        else:
+            logging.info("No config found. Trying to fill the paths automatically...")
+            self.fill_source_path()
+            self.fill_target_path()
+
+    def closeEvent(self, event):
+
+        reply = QMessageBox.question(
+            self,
+            'Confirm exit',
+            'Are you sure you want to exit the program?',
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
+        )
+
+        if reply == QMessageBox.Yes:
+            self.save_paths()
+            event.accept()
+            logging.info("Program ended.")
+        else:
+            event.ignore()
 
 if __name__ == '__main__':
     app = QApplication(sys.argv)
