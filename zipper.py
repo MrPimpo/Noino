@@ -91,10 +91,11 @@ def read_config_from_zip(zip_path):
                     tree = ET.parse(xml_file)
                     root = tree.getroot()
 
+                    perk_slot = 0
                     if root.attrib.get('name') == "DEBUG_NAME:player":
                         for entity in root.findall('Entity'):
-                            # print(f"entity name: {entity.attrib.get('name')}")
-                            # print(f"entity tags: {entity.attrib.get('tags')}")
+                            print(f"entity name: {entity.attrib.get('name')}")
+                            print(f"entity tags: {entity.attrib.get('tags')}")
                             if 'inventory_full' in entity.attrib.get('name'):
                                 for item in entity.findall('Entity'):
                                     # print(f"     item name: {item.attrib.get('name')}")
@@ -109,8 +110,37 @@ def read_config_from_zip(zip_path):
                                             if 'image_file' in sprite_component.attrib:
                                                 spell["sprite"] = Path(sprite_component.attrib.get("image_file"))
                                                 break
+                                        for item_component in item.findall("ItemComponent"):
+                                            if 'inventory_slot.x' in item_component.attrib:
+                                                spell["slot"] = item_component.attrib.get("inventory_slot.x")
+                                                break
                                         # print(f"Spell found. ID: {spell['id']}, sprite: {spell['sprite']}")
                                         spells.append(spell)
+                            if 'perk_entity' in entity.attrib.get('tags'):
+                                perk = {}
+                                all_good = 0
+                                for ui_icon_component in entity.findall("UIIconComponent"):
+                                    if 'description' in ui_icon_component.attrib:
+                                        perk["id"] = ui_icon_component.attrib.get('description')
+                                        print(f"perk description set as {ui_icon_component.attrib.get('description')}")
+                                        all_good += 1
+                                    else:
+                                        all_good = -1
+                                        print("no perk description found")
+                                        break
+                                    if 'icon_sprite_file' in ui_icon_component.attrib:
+                                        print(f"perk sprite set as {ui_icon_component.attrib.get('icon_sprite_file')}")
+                                        perk["sprite"] = ui_icon_component.attrib.get('icon_sprite_file')
+                                        all_good += 1
+                                    else:
+                                        all_good = -1
+                                        print("no perk sprite found")
+                                        break
+                                if all_good>0:
+                                    print(f"Perk found. ID: {perk.get('id')}, sprite: {perk.get('sprite')}")
+                                    perk['slot'] = perk_slot
+                                    perks.append(perk)
+                                    perk_slot += 1
                     else:
                         print("Player entity not found in the player.xml file")
                         return None
@@ -124,10 +154,10 @@ def read_config_from_zip(zip_path):
         print("❌ Failed to parse player.xml.")
         return None
     except Exception as e:
-        print(f"Something went wrong: {e}")
+        print(f"Something went wrong: {e} <-- this is all you get")
     result = {
             "spells": spells,
             "perks": perks
         }
-    # print(result)
+    print(result)
     return result

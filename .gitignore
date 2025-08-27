@@ -1,9 +1,8 @@
-/.idea/
+/.idea
 /.venv
 /__pycache__
 /build
 /dist
 logs.log
 noino.spec
-.idea/workspace.xml
 config.json

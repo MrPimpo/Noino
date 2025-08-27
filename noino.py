@@ -34,27 +34,6 @@ logging.basicConfig(
 )
 
 
-def fill_grid_layout(layout, columns, data):
-    row = 0
-    col = 0
-    for item in data:
-        sprite = QPixmap(item['sprite'])
-        label = QLabel()
-        label.setToolTip(item['id'])
-        label.setPixmap(sprite)
-        label.setScaledContents(True)
-        label.setFixedSize(24, 24)
-
-        label.setStyleSheet("background-color: black;")
-
-        layout.addWidget(label, row, col)
-
-        col += 1
-        if col >= columns:
-            col = 0
-            row += 1
-
-
 def clear_grid_layout(layout):
     while layout.count():
         item = layout.takeAt(0)
@@ -122,12 +101,13 @@ class Noino(QWidget):
 
         # List of spells in inventory
         inventory_column_wrapper = QWidget()
-        inventory_column_wrapper.setFixedWidth(160)
+        # inventory_column_wrapper.setFixedWidth(134)
         inventory_column = QVBoxLayout()
-        label_inv_spells = QLabel("Inventory:")
-        label_inv_spells.setFixedSize(120,20)
+        label_inv_spells = QLabel("Inventory (Spells):")
+        label_inv_spells.setFixedHeight(20)
         inventory_column.addWidget(label_inv_spells, alignment=Qt.AlignTop)
         inventory_layout_wrapper = QWidget()
+        inventory_layout_wrapper.setFixedWidth(114)
         self.inventory_layout = QGridLayout()
         inventory_layout_wrapper.setLayout(self.inventory_layout)
         inventory_column.addWidget(inventory_layout_wrapper, alignment=Qt.AlignTop)
@@ -144,6 +124,17 @@ class Noino(QWidget):
         quick_inventory_column.addLayout(self.quick_inventory_layout,1,0)
         quick_inventory_wrapper.setLayout(quick_inventory_column)
         lists_layout.addWidget(quick_inventory_wrapper, alignment=Qt.AlignLeft)
+
+        # List of perks
+        perks_wrapper = QWidget()
+        perks_column = QGridLayout()
+        label_perks = QLabel("Perks:")
+        label_perks.setFixedSize(120, 20)
+        perks_column.addWidget(label_perks, 0, 0)
+        self.perks_layout = QGridLayout()
+        perks_column.addLayout(self.perks_layout, 1, 0)
+        perks_wrapper.setLayout(perks_column)
+        lists_layout.addWidget(perks_wrapper, alignment=Qt.AlignLeft)
 
         main_layout.addLayout(lists_layout)
 
@@ -195,20 +186,62 @@ class Noino(QWidget):
             zip_files = [f for f in os.listdir(target_path) if f.lower().endswith('.zip')]
             self.zip_list.addItems(sorted(zip_files, reverse=True))
 
+    def fill_grid_layout(self, layout, columns, data, max_items=30, default_image=r"\data\ui_gfx\inventory\full_inventory_box.png"):
+        row = 0
+        col = 0
+        default_image_path = os.path.join(self.local_low_path, default_image)
+        if max_items != -1:
+            for i in range(max_items):
+                sprite = QPixmap(default_image_path)
+                label = QLabel()
+                label.setToolTip("None")
+                label.setPixmap(sprite)
+                label.setScaledContents(True)
+                label.setFixedSize(24, 24)
+
+                label.setStyleSheet("background-color: rgb(55,39,36);")
+                layout.addWidget(label, row, col)
+
+                col += 1
+                if col >= columns:
+                    col = 0
+                    row += 1
+
+        for item in data:
+            sprite = QPixmap(item['sprite'])
+            label = QLabel()
+            label.setToolTip(item['id'])
+            label.setPixmap(sprite)
+            label.setScaledContents(True)
+            label.setFixedSize(24, 24)
+
+            label.setStyleSheet("background-color: rgb(55,39,36);")
+
+            slot = item['slot']
+            row = int(slot) // columns
+            col = int(slot) % columns
+            # print(f"slot {slot} ready to be inserted at [{col},{row}]")
+            layout.addWidget(label, row, col)
+
     def refresh_zip_info(self):
         zip_path = os.path.join(self.target_input.text(), self.selected_zip)
-        print(zip_path)
         data = read_config_from_zip(zip_path)
         # print(data)
         self.inventory.clear()
         self.perks.clear()
         clear_grid_layout(self.inventory_layout)
+        clear_grid_layout(self.perks_layout)
 
         for spell in data['spells']:
             spell['sprite'] = os.path.join(self.local_low_path, spell['sprite'])
             self.inventory.append(spell)
 
-        fill_grid_layout(self.inventory_layout,5, self.inventory)
+        for perk in data['perks']:
+            perk['sprite'] = os.path.join(self.local_low_path, perk['sprite'])
+            self.perks.append(perk)
+
+        self.fill_grid_layout(self.inventory_layout,4, self.inventory, max_items=16)
+        self.fill_grid_layout(self.perks_layout, 2, self.perks, max_items=-1)
 
 
     def on_zip_selected(self, item):
