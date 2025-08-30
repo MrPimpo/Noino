@@ -96,8 +96,6 @@ def read_config_from_zip(zip_path):
                     perk_slot = 0
                     if root.attrib.get('name') == "DEBUG_NAME:player":
                         for entity in root.findall('Entity'):
-                            print(f"entity name: {entity.attrib.get('name')}")
-                            print(f"entity tags: {entity.attrib.get('tags')}")
                             if 'inventory_full' in entity.attrib.get('name'):
                                 for item in entity.findall('Entity'):
                                     if 'card_action' in item.attrib.get('tags'):
@@ -143,8 +141,6 @@ def read_config_from_zip(zip_path):
                                     perk_slot += 1
                             if 'inventory_quick' in entity.attrib.get('name'):
                                 for item in entity.findall('Entity'):
-                                    print(f"     item name: {item.attrib.get('name')}")
-                                    print(f"     item tags: {item.attrib.get('tags')}")
                                     if "wand" in item.attrib.get('tags'):
                                         wand = {}
                                         wand_spells = []
@@ -157,8 +153,6 @@ def read_config_from_zip(zip_path):
                                                 wand["sprite"] = Path(sprite_component.attrib.get("image_file"))
                                                 break
                                         for wand_item in item.findall('Entity'):
-                                            print(f"        wand item name: {wand_item.attrib.get('name')}")
-                                            print(f"        wand item tags: {wand_item.attrib.get('tags')}")
                                             if 'card_action' in wand_item.attrib.get('tags'):
                                                 spell = {}
                                                 for item_action_component in wand_item.findall("ItemActionComponent"):
@@ -217,5 +211,5 @@ def read_config_from_zip(zip_path):
             "wands": wands,
             "items": items
         }
-    print(result)
+    # print(result)
     return result

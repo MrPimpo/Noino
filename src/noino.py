@@ -6,13 +6,14 @@ import logging
 from os.path import isdir
 from pathlib import Path
 from zipper import Zipper, read_config_from_zip
+from WandInspector import WandInspector
 
-from PyQt5.QtGui import QDesktopServices, QPixmap
+from PyQt5.QtGui import QDesktopServices, QPixmap, QIcon
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QLabel, QLineEdit, QPushButton, QListWidget,
     QVBoxLayout, QHBoxLayout, QGridLayout, QMessageBox, QProgressBar, QStyle
 )
-from PyQt5.QtCore import Qt, QUrl
+from PyQt5.QtCore import Qt, QUrl, QSize
 
 
 def browse_directory(path):
@@ -45,6 +46,7 @@ def clear_grid_layout(layout):
 class Noino(QWidget):
     def __init__(self):
         super().__init__()
+        self.wandInspector = None
         logging.info("Initializing")
         self.setWindowTitle("No i... no")
         self.resize(600, 400)
@@ -188,24 +190,39 @@ class Noino(QWidget):
             zip_files = [f for f in os.listdir(target_path) if f.lower().endswith('.zip')]
             self.zip_list.addItems(sorted(zip_files, reverse=True))
 
+    def open_wand_window(self, wand):
+        self.wandInspector = WandInspector(wand)
+        self.wandInspector.show()
+
     def fill_quick_inventory(self):
         clear_grid_layout(self.quick_inventory_layout)
-        data = self.wands + self.items
-        for item in data:
-            print()
-            # print(f"item: {item}")
-            spr = item['sprite']
-            print(f'uwaga sprite: {spr}')
-            sprite = QPixmap(item['sprite'])
-            label = QLabel()
-            ID = item['id']
-            print(f'uwaga ID: {ID}')
-            label.setToolTip(ID)
-            label.setPixmap(sprite)
-            label.setScaledContents(True)
-            label.setFixedSize(24, 24)
 
-            label.setStyleSheet("background-color: rgb(55,39,36);")
+        def set_widget(item, widget:QWidget):
+            sprite = QPixmap(item['sprite'])
+            identity = item['id']
+            widget.setToolTip(item['id'])
+            widget.setPixmap(sprite)
+            widget.setScaledContents(True)
+            widget.setFixedSize(24, 24)
+            widget.setStyleSheet("background-color: rgb(55,39,36);")
+            # return widget
+
+        # data = self.wands + self.items
+        for wand in self.wands:
+            btn = QPushButton()
+            sprite = QPixmap(wand['sprite'])
+            icon = QIcon(sprite)
+            btn.setToolTip(wand['id'])
+            btn.setIcon(icon)
+            btn.setIconSize(QSize(24, 24))
+            btn.setFixedSize(26, 26)
+            btn.clicked.connect(lambda _, w=wand: self.open_wand_window(w))
+
+            self.quick_inventory_layout.addWidget(btn, alignment=Qt.AlignTop)
+
+        for an_item in self.items:
+            label = QLabel()
+            set_widget(an_item, label)
             self.quick_inventory_layout.addWidget(label, alignment=Qt.AlignTop)
 
     def fill_grid_layout(self, layout, columns, data, max_items=30, default_image=r"\data\ui_gfx\inventory\full_inventory_box.png"):

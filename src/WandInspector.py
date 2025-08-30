@@ -11,3 +11,5 @@ class WandInspector(QWidget):
 
         wand_label = QLabel(wand_data['id'])
         main_layout.addWidget(wand_label)
+
+        self.setLayout(main_layout)
