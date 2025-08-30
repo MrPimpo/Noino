@@ -27,7 +27,7 @@ def get_config():
 
 
 logging.basicConfig(
-    filename='logs.log',
+    filename='../logs.log',
     filemode='w',
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s'
@@ -52,6 +52,8 @@ class Noino(QWidget):
         self.local_low_path = 'none'
         self.inventory = []
         self.perks = []
+        self.wands = []
+        self.items = []
 
         # Main layout
         main_layout = QVBoxLayout()
@@ -116,23 +118,23 @@ class Noino(QWidget):
 
         # List of spells in quick inventory
         quick_inventory_wrapper = QWidget()
-        quick_inventory_column = QGridLayout()
+        quick_inventory_column = QVBoxLayout()
         label_q_inv_spells = QLabel("Quick inventory:")
         label_q_inv_spells.setFixedSize(120,20)
-        quick_inventory_column.addWidget(label_q_inv_spells,0,0)
-        self.quick_inventory_layout = QGridLayout()
-        quick_inventory_column.addLayout(self.quick_inventory_layout,1,0)
+        quick_inventory_column.addWidget(label_q_inv_spells, alignment=Qt.AlignTop)
+        self.quick_inventory_layout = QVBoxLayout()
+        quick_inventory_column.addLayout(self.quick_inventory_layout)
         quick_inventory_wrapper.setLayout(quick_inventory_column)
         lists_layout.addWidget(quick_inventory_wrapper, alignment=Qt.AlignLeft)
 
         # List of perks
         perks_wrapper = QWidget()
-        perks_column = QGridLayout()
+        perks_column = QVBoxLayout()
         label_perks = QLabel("Perks:")
         label_perks.setFixedSize(120, 20)
-        perks_column.addWidget(label_perks, 0, 0)
+        perks_column.addWidget(label_perks, alignment=Qt.AlignTop)
         self.perks_layout = QGridLayout()
-        perks_column.addLayout(self.perks_layout, 1, 0)
+        perks_column.addLayout(self.perks_layout)
         perks_wrapper.setLayout(perks_column)
         lists_layout.addWidget(perks_wrapper, alignment=Qt.AlignLeft)
 
@@ -186,7 +188,28 @@ class Noino(QWidget):
             zip_files = [f for f in os.listdir(target_path) if f.lower().endswith('.zip')]
             self.zip_list.addItems(sorted(zip_files, reverse=True))
 
+    def fill_quick_inventory(self):
+        clear_grid_layout(self.quick_inventory_layout)
+        data = self.wands + self.items
+        for item in data:
+            print()
+            # print(f"item: {item}")
+            spr = item['sprite']
+            print(f'uwaga sprite: {spr}')
+            sprite = QPixmap(item['sprite'])
+            label = QLabel()
+            ID = item['id']
+            print(f'uwaga ID: {ID}')
+            label.setToolTip(ID)
+            label.setPixmap(sprite)
+            label.setScaledContents(True)
+            label.setFixedSize(24, 24)
+
+            label.setStyleSheet("background-color: rgb(55,39,36);")
+            self.quick_inventory_layout.addWidget(label, alignment=Qt.AlignTop)
+
     def fill_grid_layout(self, layout, columns, data, max_items=30, default_image=r"\data\ui_gfx\inventory\full_inventory_box.png"):
+        clear_grid_layout(layout)
         row = 0
         col = 0
         default_image_path = os.path.join(self.local_low_path, default_image)
@@ -226,22 +249,21 @@ class Noino(QWidget):
     def refresh_zip_info(self):
         zip_path = os.path.join(self.target_input.text(), self.selected_zip)
         data = read_config_from_zip(zip_path)
-        # print(data)
-        self.inventory.clear()
-        self.perks.clear()
-        clear_grid_layout(self.inventory_layout)
-        clear_grid_layout(self.perks_layout)
 
-        for spell in data['spells']:
-            spell['sprite'] = os.path.join(self.local_low_path, spell['sprite'])
-            self.inventory.append(spell)
+        def populate(source, target):
+            target.clear()
+            for item in source:
+                item['sprite'] = os.path.join(self.local_low_path, item['sprite'])
+                target.append(item)
 
-        for perk in data['perks']:
-            perk['sprite'] = os.path.join(self.local_low_path, perk['sprite'])
-            self.perks.append(perk)
+        populate(data['spells'], self.inventory)
+        populate(data['perks'], self.perks)
+        populate(data['wands'], self.wands)
+        populate(data['items'], self.items)
 
         self.fill_grid_layout(self.inventory_layout,4, self.inventory, max_items=16)
         self.fill_grid_layout(self.perks_layout, 2, self.perks, max_items=-1)
+        self.fill_quick_inventory()
 
 
     def on_zip_selected(self, item):
